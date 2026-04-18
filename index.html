@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Naoya Clicker: Projeção 24fps</title>
+    <style>
+        body {
+            background-color: #0d0d0d;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+            overflow: hidden; /* Evita scroll por causa das bolhas */
+            user-select: none;
+            touch-action: manipulation;
+        }
+        #game-container { max-width: 450px; margin: auto; position: relative; z-index: 10; }
+        
+        .stats { 
+            background: rgba(26, 26, 26, 0.9); 
+            padding: 15px; 
+            border-radius: 12px; 
+            border: 1px solid #333;
+            backdrop-filter: blur(5px);
+        }
+        
+        .money-display { font-size: 1.8rem; color: #00ffcc; font-weight: bold; }
+        .boss-alert { color: #ff0055; font-weight: bold; display: none; margin-top: 5px; animation: blink 0.5s infinite; }
+
+        /* Alvo de Clique */
+        #target {
+            width: 200px;
+            height: 200px;
+            margin: 30px auto;
+            background: radial-gradient(circle, #333 0%, #222 100%);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.1s;
+            border: 4px solid #444;
+            font-size: 1.2rem;
+            text-transform: uppercase;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        
+        #target:active { transform: scale(0.92); }
+        .panel-mode { border-color: #ff0055 !important; box-shadow: 0 0 30px #ff0055 !important; animation: shake 0.1s infinite; }
+
+        /* Bolhas Elétricas */
+        .electric-bubble {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background: #00e5ff;
+            border-radius: 50%;
+            box-shadow: 0 0 15px #00e5ff, 0 0 30px #fff;
+            cursor: pointer;
+            z-index: 5;
+            animation: tremble 0.1s infinite;
+        }
+        
+        /* Rastro da Bolha */
+        .trail {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: inherit;
+            border-radius: 50%;
+            opacity: 0.4;
+            pointer-events: none;
+        }
+
+        @keyframes tremble {
+            0% { transform: translate(1px, 1px); }
+            50% { transform: translate(-1px, -1px); }
+            100% { transform: translate(1px, -1px); }
+        }
+
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+
+        /* Loja */
+        .shop { background: #1a1a1a; padding: 15px; border-radius: 15px; margin-top: 20px; border: 1px solid #333; }
+        button {
+            width: 100%; padding: 10px; margin: 5px 0;
+            background: #222; border: 1px solid #00ffcc; color: #00ffcc;
+            border-radius: 8px; font-weight: bold;
+        }
+        button:disabled { border-color: #444; color: #555; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div class="stats">
+            <div class="money-display">R$ <span id="money">0.00</span></div>
+            <div id="boss-msg" class="boss-alert">CUIDADO: UM FEITICEIRO APARECEU!</div>
+            <div>Lvl <span id="lvl">1</span> • Cliques: <span id="clicks-left">20</span></div>
+        </div>
+
+        <div id="target" onclick="handleClick()">Cookie</div>
+
+        <div class="shop">
+            <button id="up1" onclick="buyUpgrade(1)">24 Quadros (Painel 5x) - $13</button>
+            <button id="up2" onclick="buyUpgrade(2)">Energia Mestre (6x) - $45</button>
+            <button id="up3" onclick="buyUpgrade(3)">Maldição Total (20x) - $98</button>
+        </div>
+    </div>
+
+    <script>
+        let money = 0;
+        let lvl = 1;
+        let clicksForNextLvl = 20;
+        let comboCount = 0;
+        let isPanelMode = false;
+        
+        let multiplier = 1;
+        let panelMultiplier = 2;
+        let bubbleSpeed = 4000; // milissegundos para atravessar a tela
+
+        const target = document.getElementById('target');
+        const bossMsg = document.getElementById('boss-msg');
+
+        function updateDisplay() {
+            document.getElementById('money').innerText = money.toFixed(2);
+            document.getElementById('lvl').innerText = lvl;
+            document.getElementById('clicks-left').innerText = clicksForNextLvl;
+            
+            updateEnemy();
+            checkUpgrades();
+        }
+
+        function updateEnemy() {
+            if (isPanelMode) {
+                target.innerText = "PAINEL!";
+                return;
+            }
+
+            // Lógica de Bosses e Inimigos
+            bossMsg.style.display = "none";
+            if (lvl >= 455) { target.innerText = "Itadori"; bossMsg.style.display = "block"; }
+            else if (lvl >= 200) { target.innerText = "Ryu Ishigori"; bossMsg.style.display = "block"; }
+            else if (lvl >= 100) { target.innerText = "Toji"; bossMsg.style.display = "block"; }
+            else if (lvl >= 50) target.innerText = "Energia Suprema";
+            else if (lvl >= 10) target.innerText = "Maki";
+            else if (lvl >= 5) target.innerText = "Choso";
+            else target.innerText = "Cookie";
+        }
+
+        function handleClick() {
+            comboCount++;
+            let gain = 0.50 * multiplier;
+            if (isPanelMode) gain *= panelMultiplier;
+            
+            money += gain;
+            clicksForNextLvl--;
+
+            if (comboCount >= 5) {
+                comboCount = 0;
+                if (Math.random() < 0.45) activatePanelMode();
+                else deactivatePanelMode();
+            }
+
+            if (clicksForNextLvl <= 0) {
+                lvl++;
+                clicksForNextLvl = 20;
+                // A cada 10 levels, as bolhas ficam levemente mais rápidas
+                if (lvl % 10 === 0 && bubbleSpeed > 1000) bubbleSpeed -= 150;
+            }
+            updateDisplay();
+        }
+
+        function activatePanelMode() {
+            isPanelMode = true;
+            target.classList.add('panel-mode');
+        }
+
+        function deactivatePanelMode() {
+            isPanelMode = false;
+            target.classList.remove('panel-mode');
+        }
+
+        // Sistema de Bolhas Elétricas
+        function spawnBubble() {
+            const bubble = document.createElement('div');
+            bubble.className = 'electric-bubble';
+            
+            // Posição inicial (esquerda ou direita)
+            const side = Math.random() > 0.5 ? -50 : window.innerWidth + 50;
+            const targetSide = side < 0 ? window.innerWidth + 50 : -50;
+            
+            bubble.style.left = side + 'px';
+            bubble.style.top = (Math.random() * (window.innerHeight - 100)) + 50 + 'px';
+            
+            // Adiciona rastro visual
+            for(let i=0; i<3; i++) {
+                let trail = document.createElement('div');
+                trail.className = 'trail';
+                trail.style.left = (i * -10) + 'px';
+                bubble.appendChild(trail);
+            }
+
+            bubble.onclick = (e) => {
+                e.stopPropagation();
+                money += 1.20;
+                updateDisplay();
+                bubble.remove();
+            };
+
+            document.body.appendChild(bubble);
+
+            // Animação de movimento
+            let start = null;
+            function move(timestamp) {
+                if (!start) start = timestamp;
+                let progress = (timestamp - start) / bubbleSpeed;
+                
+                let currentPos = side + (targetSide - side) * progress;
+                bubble.style.left = currentPos + 'px';
+
+                if (progress < 1) {
+                    requestAnimationFrame(move);
+                } else {
+                    bubble.remove();
+                }
+            }
+            requestAnimationFrame(move);
+        }
+
+        // Tenta spawnar uma bolha a cada 3-7 segundos
+        setInterval(() => {
+            if (Math.random() < 0.6) spawnBubble();
+        }, 4000);
+
+        function buyUpgrade(id) {
+            if (id === 1 && money >= 13) { money -= 13; panelMultiplier = 5; }
+            if (id === 2 && money >= 45) { money -= 45; multiplier = 6; }
+            if (id === 3 && money >= 98) { money -= 98; multiplier = 20; }
+            updateDisplay();
+        }
+
+        function checkUpgrades() {
+            document.getElementById('up1').disabled = (money < 13 || panelMultiplier === 5);
+            document.getElementById('up2').disabled = (money < 45 || multiplier >= 6);
+            document.getElementById('up3').disabled = (money < 98 || multiplier >= 20);
+        }
+
+        updateDisplay();
+    </script>
+</body>
+</html>
